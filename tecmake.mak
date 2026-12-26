@@ -127,13 +127,13 @@ ifndef TEC_UNAME
     # arm Linux
     ifeq ($(TEC_SYSARCH), arm)
       TEC_UNAME:=$(TEC_UNAME)_arm
-    endif    
+    endif
     ifeq ($(TEC_SYSARCH), arm64)
       # Our dynamic library build is not working in arm64
-      NO_DYNAMIC ?= Yes 
+      NO_DYNAMIC ?= Yes
       BUILD_64=Yes
       TEC_UNAME:=$(TEC_UNAME)_arm64
-    endif    
+    endif
 
     # Linux Distribution
     TEC_DISTNAME=$(shell lsb_release -is)
@@ -146,7 +146,7 @@ ifndef TEC_UNAME
       TEC_DISTNAME=Raspbian
       TEC_DISTVERSION=7
       TEC_DIST:=$(TEC_DISTNAME)$(TEC_DISTVERSION)
-    endif    
+    endif
   endif
 
   # 64-bits FreeBSD
@@ -193,6 +193,7 @@ sysinfo:
 	@echo 'TEC_SYSMINOR = $(TEC_SYSMINOR)'
 	@echo 'TEC_SYSARCH = $(TEC_SYSARCH)'
 	@echo 'TEC_UNAME = $(TEC_UNAME)'
+	@echo 'TEC_DYLIB_EXT = $(TEC_DYLIB_EXT)'
 	@echo 'GTK_BASE = $(GTK_BASE)'
 	@echo 'X11_LIB = $(X11_LIB)'
 	@echo 'X11_INC = $(X11_INC)'
@@ -202,18 +203,25 @@ sysinfo:
 	@echo 'GLUT_INC = $(GLUT_INC)'
 	@echo 'OPENGL_LIB = $(OPENGL_LIB)'
 	@echo 'OPENGL_INC = $(OPENGL_INC)'
+	@echo 'EXTRADIR = $(EXTRADIR)'
 	@echo ''
-	@echo 'LUA_SFX = $(LUA_SFX)'	
+	@echo 'LUA_SFX = $(LUA_SFX)'
 	@echo 'LUA_VER = $(LUA_VER)'
 	@echo 'USE_LUA51 = $(USE_LUA51)'
 	@echo 'USE_LUA52 = $(USE_LUA52)'
 	@echo 'USE_LUA53 = $(USE_LUA53)'
+	@echo 'USE_LUA54 = $(USE_LUA54)'
 	@echo 'INCLUDES = $(INCLUDES)'
 	@echo 'CFLAGS = $(CFLAGS)'
 	@echo 'LFLAGS = $(LFLAGS)'
 	@echo 'FULL_LDIR = $(FULL_LDIR)'
 	@echo 'FULL_LIBS = $(FULL_LIBS)'
 	@echo 'FULL_INCLUDES = $(FULL_INCLUDES)'
+	@echo ''
+	@echo 'TARGETDIR = $(TARGETDIR)'
+	@echo 'TARGETAPPNAME = $(TARGETAPPNAME)'
+	@echo 'TARGETLIBNAME = $(TARGETLIBNAME)'
+	@echo 'APPNAME=$(APPNAME)'
 
 #---------------------------------#
 # Known Platforms
@@ -543,7 +551,7 @@ ifdef USE_LOH_SUBDIR
       LOH_SUBDIR ?= le32
     endif
   endif
-  
+
   LOHDIR := $(LOHDIR)/$(LOH_SUBDIR)
   INCLUDES += $(LOHDIR)
 else
@@ -655,6 +663,16 @@ ifneq ($(findstring Linux, $(TEC_UNAME)), )
     STDFLAGS += -fopenmp
     LIBS += gomp
   endif
+  ifdef USE_OPENGL
+  	OPENGL_LIBS = GL GLU
+  endif
+  WARNFLAGS += -Wno-incompatible-function-pointer-types
+  WARNFLAGS += -Wno-implicit-function-declaration
+  WARNFLAGS += -Wno-misleading-indentation -Wno-discarded-qualifiers
+
+#  WARNFLAGS_CXX += -Wno-implicit-function-declaration
+  WARNFLAGS_CXX += -Wno-register -Wno-misleading-indentation
+  WARNFLAGS += -Wno-incompatible-pointer-types
 endif
 
 ifneq ($(findstring CentOS, $(TEC_UNAME)), )
@@ -770,7 +788,11 @@ ifneq ($(findstring MacOS, $(TEC_UNAME)), )
   STDINCS += /usr/local/include
   LDIR +=  /usr/X11R6/lib
   WARNFLAGS += -Wno-incompatible-function-pointer-types
-  WARNFLAGS += -Wno-implicit-function-declaration 
+  WARNFLAGS += -Wno-implicit-function-declaration
+  WARNFLAGS += -Wno-misleading-indentation -Wno-discarded-qualifiers
+  #WARNFLAGS_CXX += -Wno-implicit-function-declaration
+  WARNFLAGS_CXX += Wno-register -Wno-misleading-indentation
+  WARNFLAGS += -Wno-incompatible-pointer-types
   UNIX_BSD = Yes
   X11_LIBS := Xp Xext X11
   X11_LIB := /usr/X11R6/lib /usr/X11/lib
@@ -778,11 +800,18 @@ ifneq ($(findstring MacOS, $(TEC_UNAME)), )
   MOTIF_INC := /usr/OpenMotif/include
   MOTIF_LIB := /usr/OpenMotif/lib
   ifdef BUILD_DYLIB
-    STDLDFLAGS := -dynamiclib -Wl -fno-common -headerpad_max_install_names -undefined dynamic_lookup -install_name lib$(TARGETNAME).dylib
+    # old:
+    # STDLDFLAGS := -dynamiclib -fno-common -headerpad_max_install_names -undefined dynamic_lookup -install_name lib$(TARGETNAME).dylib
+    # new:
+    STDLDFLAGS := -dynamiclib -fno-common -undefined dynamic_lookup -install_name lib$(TARGETNAME).dylib
     DLIBEXT := dylib
     STDFLAGS += -fno-common
   else
-    STDLDFLAGS := -bundle -undefined dynamic_lookup
+    # old
+    #STDLDFLAGS := -bundle -undefined dynamic_lookup -flat_namespace
+    # new
+    STDLDFLAGS := -dynamiclib -undefined dynamic_lookup
+    DLIBEXT := dylib
   endif
   ifdef USE_OPENGL
       LFLAGS = -framework OpenGL -framework GLUT
@@ -888,6 +917,18 @@ ifdef USE_LUA53
   LUA_VER := 5.3
   override USE_LUA = Yes
   LUA := $(LUA53)
+  NO_LUALIB := Yes
+  ifneq ($(findstring CentOS5, $(TEC_DIST)), )
+    DEFINES += LUA_C89_NUMBERS
+  endif
+endif
+
+ifdef USE_LUA54
+  LUA_SFX := 54
+  LIBLUA_SFX := 54
+  LUA_VER := 5.4
+  override USE_LUA = Yes
+  LUA := $(LUA54)
   NO_LUALIB := Yes
   ifneq ($(findstring CentOS5, $(TEC_DIST)), )
     DEFINES += LUA_C89_NUMBERS
@@ -1070,7 +1111,7 @@ ifdef USE_LUA
   endif
 
 #  LUA_INC ?= $(LUA)/include $(LUA)/include/lua/$(LUA_SUFFIX)
-  LUA_INC ?= $(LUA)/include/lua/$(LUA_VER)
+  LUA_INC ?= $(LUA)/include/lua/$(LUA_VER) $(LUA)/include/lua$(LUA_VER)
   INCLUDES += $(LUA_INC)
 
 # leu  LUA_BIN ?= $(LUA)/bin/$(TEC_UNAME)
@@ -1181,22 +1222,22 @@ ifdef USE_CD
       LIBS += cdcontextplus
       LIBS += Xrender Xft
     endif
-    
+
     ifdef USE_CAIRO
       # To use Cairo with X11 base driver (NOT for GDK)
       # Can NOT be used together with XRender
       LIBS += cdcairo
       LINK_CAIRO = Yes
     endif
-    
+
     ifdef USE_HAIKU
 	    LIBS += xml2
 	  endif
-    
+
     LIBS += cd$(CD_SUFFIX)
     LDIR += $(CD_LIB)
   endif
-  
+
   ifneq ($(findstring Linux26g4, $(TEC_UNAME)), )
     LIBS += fontconfig
   endif
@@ -1217,7 +1258,7 @@ ifdef USE_CD
       LIBS += fontconfig
     endif
 endif
-    
+
   LINK_FREETYPE = Yes
 
   CD_INC ?= $(CD)/include
@@ -1252,7 +1293,7 @@ endif
 ifdef LINK_WEBKIT
   ifneq ($(findstring Linux4, $(TEC_UNAME)), )
     LIBS += webkitgtk-3.0
-  else 
+  else
     ifneq ($(findstring Linux3, $(TEC_UNAME)), )
       ifdef USE_GTK3
         LIBS += webkitgtk-3.0
@@ -1286,13 +1327,13 @@ ifdef LINK_FTGL
 endif
 
 ifdef USE_FREETYPE
-  LINK_FREETYPE = Yes  
+  LINK_FREETYPE = Yes
   STDINCS += $(FREETYPE_INC)
 endif
 
 ifdef LINK_FREETYPE
   # In Linux, always use freetype from the system (since 4.15)
-  
+
   ifndef NO_ZLIB
     LINK_ZLIB = Yes
   endif
@@ -1306,7 +1347,7 @@ endif
 
 ifdef USE_ZLIB
   # In Linux, always use zlib from the system (since 4.15)
-  
+
   LINK_ZLIB = Yes
   # includes are already in /usr/include
 endif
@@ -1363,7 +1404,7 @@ ifdef USE_GTK
     PKGINCS += $(shell pkg-config --cflags gtk+-$(GTKSFX).0 gdk-$(GTKSFX).0)
     PKGLIBS += $(shell pkg-config --libs gtk+-$(GTKSFX).0 gdk-$(GTKSFX).0)
     GTK_BASE := $(shell pkg-config --variable=prefix gtk+-$(GTKSFX).0)
-  endif    
+  endif
   GTK := $(GTK_BASE)
   CHECK_GTK = Yes
   ifneq ($(findstring MacOS, $(TEC_UNAME)), )
@@ -1376,7 +1417,8 @@ ifdef USE_GTK
     LFLAGS += -framework Carbon
     ifdef USE_GTK3
       #LIBS += gtkextra-quartz-$(GTKSFX).0 gdk-quartz-2.0 pangoft2-1.0
-      LIBS += gtk-$(GTKSFX).0 gtkextra-quartz-$(GTKSFX).0 gdk-$(GTKSFX).0 pangoft2-1.0
+      #LIBS += gtk-$(GTKSFX).0 gtkextra-quartz-$(GTKSFX).0 gdk-$(GTKSFX).0 pangoft2-1.0
+      LIBS += gtk-$(GTKSFX).0 gdk-$(GTKSFX).0 pangoft2-1.0
     else
       LIBS += gtk-quartz-$(GTKSFX).0 gdk-quartz-$(GTKSFX).0 pangoft2-1.0
     endif
@@ -1392,7 +1434,7 @@ ifdef USE_GTK
       override USE_X11 = Yes
     endif
     ifdef USE_GTK3
-      LIBS += gtk-3 gdk-3 
+      LIBS += gtk-3 gdk-3
       LINK_CAIRO = Yes
     else
       LIBS += gtk-x11-2.0 gdk-x11-2.0 pangox-1.0
@@ -1406,18 +1448,18 @@ ifdef USE_GTK
     LIBS += gdk_pixbuf-2.0 pango-1.0 gobject-2.0 gmodule-2.0 glib-2.0
   endif
 
-  STDINCS += $(GTK)/include/atk-1.0 $(GTK)/include/gtk-$(GTKSFX).0 $(GTK)/include/gdk-pixbuf-2.0 
+  STDINCS += $(GTK)/include/atk-1.0 $(GTK)/include/gtk-$(GTKSFX).0 $(GTK)/include/gdk-pixbuf-2.0
   STDINCS += $(GTK)/include/cairo $(GTK)/include/pango-1.0 $(GTK)/include/glib-2.0
   STDINCS += $(GTK)/include/harfbuzz
 
   ifeq ($(TEC_SYSARCH), x64)
-    STDINCS += $(GTK)/lib64/glib-2.0/include 
+    STDINCS += $(GTK)/lib64/glib-2.0/include
     ifndef USE_GTK3
       STDINCS += $(GTK)/lib64/gtk-2.0/include
     endif
 
     # Add also these to avoid errors in systems that lib64 does not exists
-    STDINCS += $(GTK)/lib/glib-2.0/include 
+    STDINCS += $(GTK)/lib/glib-2.0/include
     ifndef USE_GTK3
       STDINCS += $(GTK)/lib/gtk-2.0/include
     endif
@@ -1428,14 +1470,14 @@ ifdef USE_GTK
     ifndef USE_GTK3
       STDINCS += $(GTK)/lib/x86_64-linux-gnu/gtk-2.0/include
     endif
-  else 
+  else
     ifeq ($(TEC_SYSARCH), ia64)
-      STDINCS += $(GTK)/lib64/glib-2.0/include 
+      STDINCS += $(GTK)/lib64/glib-2.0/include
       ifndef USE_GTK3
         STDINCS += $(GTK)/lib64/gtk-2.0/include
       endif
     else
-      STDINCS += $(GTK)/lib/glib-2.0/include 
+      STDINCS += $(GTK)/lib/glib-2.0/include
       ifndef USE_GTK3
         STDINCS += $(GTK)/lib/gtk-2.0/include
       endif
@@ -1479,7 +1521,7 @@ ifneq ($(findstring cygw, $(TEC_UNAME)), )
   WIN_OTHER := Yes
 
   DEPINCS := $(INCLUDES) $(EXTRAINCS)
-  
+
   # INCLUDES for dependencies, remove references to "c:" and similars
   DEPINCS := $(patsubst c:%, /cygdrive/c%, $(DEPINCS))
   DEPINCS := $(patsubst d:%, /cygdrive/d%, $(DEPINCS))
@@ -1521,7 +1563,7 @@ LFLAGS += $(LDIR) $(LIBS) $(PKGLIBS)
 # C compiler flags
 CFLAGS   = $(FLAGS) $(STDFLAGS) $(WARNFLAGS) $(INCLUDES) $(STDINCS) $(PKGINCS) $(EXTRAINCS) $(DEFINES) $(STDDEFS)
 # C++ compiler flags
-CXXFLAGS = $(CPPFLAGS) $(STDFLAGS) $(INCLUDES) $(STDINCS) $(PKGINCS) $(EXTRAINCS) $(DEFINES) $(STDDEFS)
+CXXFLAGS = $(CPPFLAGS) $(STDFLAGS) $(WARNFLAGS_CXX) $(INCLUDES) $(STDINCS) $(PKGINCS) $(EXTRAINCS) $(DEFINES) $(STDDEFS)
 
 # Sources with relative path
 SOURCES := $(addprefix $(SRCDIR)/, $(SRC))
@@ -1642,10 +1684,9 @@ system-check:
 dynamic-lib: $(TARGETDIR)/$(TARGETDLIBNAME)
 
 $(TARGETDIR)/$(TARGETDLIBNAME) : $(LUAS) $(OBJS) $(EXTRADEPS)
-	@echo ''; echo Tecmake: linking $(@F) ...
+	@echo Tecmake: linking $(@F) ...
 	$(ECHO)$(LD) $(STDLDFLAGS) -o $@ $(OBJS) $(SLIB) $(LFLAGS)
-	@echo ''; echo 'Tecmake: Dynamic Library ($@) Done.'; echo ''
-
+	@echo 'Tecmake: Dynamic Library ($@) Done.'
 
 #---------------------------------#
 # Static Library Build
@@ -1654,11 +1695,11 @@ $(TARGETDIR)/$(TARGETDLIBNAME) : $(LUAS) $(OBJS) $(EXTRADEPS)
 static-lib: $(TARGETDIR)/$(TARGETSLIBNAME)
 
 $(TARGETDIR)/$(TARGETSLIBNAME) : $(LUAS) $(OBJS) $(EXTRADEPS)
-	@echo ''; echo Tecmake: librarian $(@F) ...
+	@echo Tecmake: librarian $(@F) ...
 	$(ECHO)$(AR) $(STDLFLAGS) $@ $(OBJS) $(SLIB) $(LCFLAGS)
-	@echo ''; echo Tecmake: updating lib TOC $(@F) ...
+	@echo Tecmake: updating lib TOC $(@F) ...
 	$(ECHO)-$(RANLIB) $@
-	@echo ''; echo 'Tecmake: Static Library ($@) Done.'; echo ''
+	@echo 'Tecmake: Static Library ($@) Done.'
 
 
 #---------------------------------#
@@ -1668,13 +1709,13 @@ $(TARGETDIR)/$(TARGETSLIBNAME) : $(LUAS) $(OBJS) $(EXTRADEPS)
 application: $(TARGETDIR)/$(TARGETAPPNAME)
 
 $(TARGETDIR)/$(TARGETAPPNAME) : $(LUAS) $(OBJS) $(EXTRADEPS)
-	@echo ''; echo Tecmake: linking $(@F) $(SLIB)...
+	@echo Tecmake: linking $(@F) $(SLIB) $(TARGETDIR) $(TARGETAPPNAME) ...
 	$(ECHO)$(LINKER) -o $@ $(OBJS) $(SLIB) $(LFLAGS)
 	@if [ ! -z "$(STRIP)" ]; then \
-	   echo ''; echo 'Tecmake: striping debug information' ;\
+	   @echo 'Tecmake: striping debug information' ;\
 	   strip $@ ;\
 	 fi
-	@echo ''; echo 'Tecmake: Application ($@) Done.'; echo ''
+	@echo 'Tecmake: Application ($@) Done.'
 
 
 #---------------------------------#
@@ -1691,7 +1732,7 @@ else
 endif
 
 $(SRELEASE): $(MAKENAME)
-	@echo ''; echo 'Tecmake: building script $(@F)'
+	@echo 'Tecmake: building script $(@F)'
 	@echo "#!/bin/csh" > $@
 	@echo "# Script generated automatically by tecmake v$(VERSION)" >> $@
 	@echo "# Remove the comment bellow to set the LD_LIBRARY_PATH if needed." >> $@
@@ -1736,48 +1777,48 @@ endif
 # Compilation Rules
 
 $(OBJDIR)/%.o:  $(SRCDIR)/%.c
-	@echo ''; echo Tecmake: compiling $(<F) ...
-	$(ECHO)$(CC) -c $(CFLAGS) -o $@ $<
+	@echo Tecmake: compiling $(<F) ...
+	$(ECHO)$(CC) -MMD -c $(CFLAGS) -o $@ $<
 
 $(OBJDIR)/%.o:  $(SRCDIR)/%.cpp
-	@echo ''; echo Tecmake: compiling $(<F) ...
-	$(ECHO)$(CPPC) -c $(CXXFLAGS) -o $@ $<
+	@echo Tecmake: compiling $(<F) ...
+	$(ECHO)$(CPPC) -MMD -c $(CXXFLAGS) -o $@ $<
 
 $(OBJDIR)/%.o:  $(SRCDIR)/%.cxx
-	@echo ''; echo Tecmake: compiling $(<F) ...
-	$(ECHO)$(CPPC) -c $(CXXFLAGS) -o $@ $<
+	@echo Tecmake: compiling $(<F) ...
+	$(ECHO)$(CPPC) -MMD -c $(CXXFLAGS) -o $@ $<
 
 $(OBJDIR)/%.o:  $(SRCDIR)/%.cc
-	@echo ''; echo Tecmake: compiling $(<F) ...
-	$(ECHO)$(CPPC) -c $(CXXFLAGS) -o $@ $<
+	@echo Tecmake: compiling $(<F) ...
+	$(ECHO)$(CPPC) -MMD -c $(CXXFLAGS) -o $@ $<
 
 $(OBJDIR)/%.o: $(SRCDIR)/%.f
-	@echo ''; echo Tecmake: compiling $(<F) ...
+	@echo Tecmake: compiling $(<F) ...
 	$(ECHO)$(FC) -c $(FFLAGS) -o $@ $<
 
 $(OBJDIR)/%.o: $(SRCDIR)/%.for
-	@echo ''; echo Tecmake: compiling $(<F) ...
+	@echo Tecmake: compiling $(<F) ...
 	$(ECHO)$(FC) -c $(FFLAGS) -o $@ $<
 
 $(OBJDIR)/%.ro:  $(SRCDIR)/%.rc
-	@echo ''; echo Tecmake: compiling $(<F) ...
+	@echo Tecmake: compiling $(<F) ...
 	$(ECHO)$(RCC) $(RCFLAGS) -O coff -o $@ $<
 
 $(LHDIR)/%.lh:  $(SRCLUADIR)/%.lua
-	@echo ''; echo Tecmake: generating $(<F) ...
+	@echo Tecmake: generating $(<F) ...
 	$(ECHO)$(BIN2C) $< > $@
 
 $(LOHDIR)/%.loh:  $(OBJROOT)/%.lo
-	@echo ''; echo Tecmake: generating $(<F) ...
+	@echo Tecmake: generating $(<F) ...
 	$(ECHO)$(BIN2C) $< > $@
 
 $(OBJROOT)/%$(LO_SUFFIX).lo:  $(SRCLUADIR)/%.lua
-	@echo ''; echo Tecmake: compiling $(<F) ...
+	@echo Tecmake: compiling $(<F) ...
 	$(ECHO)$(LUAC) -o $@ $<
 
 ifdef LOHPACK
 $(LOHDIR)/$(LOHPACK):  $(SRCLUA)
-	@echo ''; echo Tecmake: generating $(<F) ...
+ff	@echo Tecmake: generating $(<F) ...
 	$(ECHO)$(LUABIN) $(LUAPRE) $(LUAPREFLAGS) -l $(SRCLUADIR) -o $@ $(SRCLUA)
 endif
 
@@ -1812,10 +1853,10 @@ endif
 
 ###################
 ifndef NO_DEPEND
-include $(DEPEND)
+  -include $(DEPEND)
 endif
 ###################
-
+-include $(OBJS:.o=.d)
 
 #---------------------------------#
 # Management Rules
